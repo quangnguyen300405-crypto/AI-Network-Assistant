@@ -218,3 +218,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Visual Studio
+.vs/
+
+# IDE
+.idea/
+
+# Environment variables
+.env
+.env.*
+
+# Allow example environment file
+!.env.example
