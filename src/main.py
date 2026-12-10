@@ -1,6 +1,6 @@
-from llm import ask, MODEL_MAIN
-from router import route
-from rag import KnowledgeBase
+from .llm import ask, MODEL_MAIN
+from .router import route
+from .rag import KnowledgeBase
 
 BASE = ("Bạn là trợ lý AI hỗ trợ sinh viên học tập và xử lý sự cố mạng máy tính. "
         "Trả lời bằng tiếng Việt, rõ ràng, có cấu trúc.")
@@ -19,6 +19,61 @@ PROMPTS = {
 USE_RAG = {"theory", "troubleshoot", "command"}
 
 
+def generate_answer(question: str, history: list, kb):
+    """
+    Xử lý một câu hỏi từ API:
+    1. Phân loại câu hỏi.
+    2. Tìm tài liệu RAG nếu cần.
+    3. Gửi lịch sử và câu hỏi đến Gemini.
+    4. Trả về câu trả lời và nguồn tài liệu.
+    """
+
+    # Phân loại câu hỏi
+    route_name = route(question)
+
+    # Chọn System Prompt tương ứng
+    system = PROMPTS[route_name]
+
+    sources = []
+
+    # Tìm kiếm tài liệu nếu câu hỏi thuộc nhóm cần RAG
+    if route_name in USE_RAG:
+        hits = kb.search(question)
+
+        if hits:
+            ctx = "\n\n".join(
+                f'<doc source="{source}">\n{content}\n</doc>'
+                for _, source, content in hits
+            )
+
+            system += (
+                "\n\nƯu tiên sử dụng các tài liệu tham khảo sau. "
+                "Nếu tài liệu không đủ thông tin, hãy nói rõ phần nào "
+                "là kiến thức ngoài tài liệu.\n\n"
+                + ctx
+            )
+
+            sources = sorted({source for _, source, _ in hits})
+
+    # Giới hạn lịch sử để tránh gửi quá nhiều token
+    messages = (
+        history + [{"role": "user", "content": question}]
+    )[-10:]
+
+    # Gọi Gemini
+    answer = ask(
+        messages,
+        system=system,
+        model=MODEL_MAIN,
+        max_tokens=3000
+    )
+
+    return {
+        "answer": answer,
+        "route": route_name,
+        "sources": sources
+    }
+ 
 def main():
     print("Đang nạp tài liệu và model embedding...")
     kb = KnowledgeBase()

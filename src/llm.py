@@ -5,7 +5,7 @@ from google import genai
 from google.genai import types
 
 # Luôn đọc .env ở thư mục gốc, bất kể chạy lệnh từ đâu
-load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", "backend", ".env"))
 
 client = genai.Client()  # tự đọc biến môi trường GEMINI_API_KEY
 

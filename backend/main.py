@@ -5,7 +5,7 @@ from sqlalchemy import text
 from routers.conversations import router as conversations_router
 from routers.users import router as users_router
 from routers.messages import router as messages_router
-
+from routers.chat import router as chat_router
 
 app = FastAPI(
     title="AI Network Assistant API",
@@ -16,7 +16,7 @@ app.include_router(conversations_router)
 app.include_router(messages_router)
 # Đăng ký nhóm API tài khoản
 app.include_router(users_router)
-
+app.include_router(chat_router)
 
 @app.get("/")
 def home():

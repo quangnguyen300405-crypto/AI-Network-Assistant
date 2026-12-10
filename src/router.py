@@ -1,5 +1,5 @@
 import json
-from llm import ask, MODEL_FAST
+from .llm import ask, MODEL_FAST
 
 ROUTES = ["theory", "troubleshoot", "command", "chitchat", "off_topic"]
 
