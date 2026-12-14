@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Network Assistant</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h2>AI Network Assistant</h2>
+        <span id="dbStatus" class="badge">Checking DB...</span>
+      </div>
+
+      <div id="authBox" class="auth-box">
+        <div class="tabs">
+          <button type="button" id="tabLogin" class="tab active">Đăng nhập</button>
+          <button type="button" id="tabRegister" class="tab">Đăng ký</button>
+        </div>
+        <form id="authForm">
+          <input id="authEmail" type="text" placeholder="Email hoặc Username" required />
+          <input id="authPassword" type="password" placeholder="Mật khẩu" required />
+          <button type="submit" id="authSubmitBtn">Xác nhận</button>
+        </form>
+        <p id="authMsg" class="hint"></p>
+      </div>
+
+      <div id="userBox" class="user-box hidden">
+        <div id="userInfo" class="user-info">Đã đăng nhập</div>
+        <button type="button" id="logoutBtn" class="secondary">Đăng xuất</button>
+      </div>
+
+      <div class="conv-header">
+        <span>Hội thoại</span>
+        <button type="button" id="newConvBtn">+ Mới</button>
+      </div>
+      <ul id="convList" class="conv-list"></ul>
+    </aside>
+
+    <main class="chat-panel">
+      <header class="chat-header">
+        <h1 id="activeConvTitle">Chưa chọn cuộc trò chuyện</h1>
+        <span id="activeConvId" class="hint"></span>
+      </header>
+
+      <section id="messagesContainer" class="messages">
+        <div class="msg bot">
+          Đăng nhập ở cột bên trái, chọn hoặc tạo một cuộc trò chuyện rồi đặt câu hỏi về mạng máy tính hoặc xử lý sự cố mạng.
+        </div>
+      </section>
+
+      <form id="chatForm" class="chat-input-bar">
+        <textarea
+          id="promptInput"
+          rows="2"
+          placeholder="Nhập câu hỏi mạng (VD: giải thích OSPF, cách kiểm tra mất gói, cấu hình VLAN)..."
+          required
+        ></textarea>
+        <button type="submit" id="sendPromptBtn">Gửi</button>
+      </form>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

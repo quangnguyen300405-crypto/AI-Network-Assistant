@@ -6,6 +6,7 @@ from routers.conversations import router as conversations_router
 from routers.users import router as users_router
 from routers.messages import router as messages_router
 from routers.chat import router as chat_router
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title="AI Network Assistant API",
@@ -37,3 +38,10 @@ def check_database():
         "status": "success",
         "database": database_name
     }
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
