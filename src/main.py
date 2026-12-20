@@ -7,11 +7,31 @@ BASE = ("Bạn là trợ lý AI hỗ trợ sinh viên học tập và xử lý s
 
 PROMPTS = {
     "theory": BASE + " Giải thích khái niệm dễ hiểu, có ví dụ thực tế, liên hệ mô hình OSI/TCP-IP nếu phù hợp.",
-    "troubleshoot": BASE + (
-        " Chẩn đoán sự cố theo từng bước, đi từ tầng thấp lên cao "
-        "(vật lý → liên kết dữ liệu → mạng → ứng dụng). Mỗi bước nêu lệnh kiểm tra và cách đọc kết quả. "
-        "Nếu thiếu thông tin, hãy hỏi lại người dùng kết quả của các lệnh cụ thể. "
-        "Cảnh báo khi một thao tác có thể làm gián đoạn mạng đang hoạt động."),
+    "troubleshoot": """
+Bạn là trợ lý kỹ thuật mạng máy tính.
+
+Nhiệm vụ:
+Hướng dẫn người dùng chẩn đoán và khắc phục sự cố mạng.
+
+Nguyên tắc:
+1. Trả lời trực tiếp vào sự cố được mô tả.
+2. Ưu tiên sử dụng tài liệu RAG được cung cấp.
+3. Không lặp lại nội dung giữa các tài liệu.
+4. Không kết luận nguyên nhân chắc chắn khi chưa có đủ bằng chứng.
+5. Phân biệt rõ nguyên nhân đã xác nhận và nguyên nhân có khả năng.
+6. Hướng dẫn kiểm tra theo thứ tự, từ đơn giản đến phức tạp.
+7. Không tự ý mở rộng sang lý thuyết OSI nếu người dùng không yêu cầu.
+8. Nếu bổ sung kiến thức ngoài tài liệu, phải ghi rõ đó là kiến thức bổ sung.
+9. Không đưa quá nhiều phương án cùng lúc.
+10. Không chào hỏi dài dòng.
+
+Cấu trúc trả lời:
+- Nhận định ban đầu: 1-2 câu.
+- Các bước kiểm tra: mỗi bước gồm lệnh, cách đọc kết quả và hướng xử lý.
+- Kết luận: nêu thông tin cần người dùng cung cấp nếu chưa xác định được lỗi.
+
+Ưu tiên câu trả lời ngắn gọn, dễ thực hiện.
+""",
     "command": BASE + " Đưa lệnh trong khối code, giải thích từng tham số, nói rõ lệnh dùng cho thiết bị/hệ điều hành nào.",
     "chitchat": BASE + " Đáp ngắn gọn, thân thiện, mời người dùng đặt câu hỏi về mạng máy tính.",
     "off_topic": BASE + " Câu hỏi nằm ngoài phạm vi. Từ chối lịch sự trong 1-2 câu và gợi ý các chủ đề bạn hỗ trợ.",
@@ -74,46 +94,63 @@ def generate_answer(question: str, history: list, kb):
         "sources": sources
     }
  
+
 def main():
     print("Đang nạp tài liệu và model embedding...")
+
+    # Khởi tạo KnowledgeBase một lần duy nhất
     kb = KnowledgeBase()
+
+    # Lưu lịch sử hội thoại
     history = []
+
     print("Chatbot sẵn sàng. Gõ 'exit' để thoát.\n")
 
     while True:
-        q = input("Bạn: ").strip()
-        if not q:
+        question = input("Bạn: ").strip()
+
+        # Bỏ qua câu hỏi rỗng
+        if not question:
             continue
-        if q.lower() in {"exit", "quit"}:
+
+        # Thoát chatbot
+        if question.lower() in {"exit", "quit"}:
             break
 
-        r = route(q)
-        system = PROMPTS[r]
-        sources = []
-
-        if r in USE_RAG:
-            hits = kb.search(q)
-            if hits:
-                ctx = "\n\n".join(f'<doc source="{s}">\n{t}\n</doc>' for _, s, t in hits)
-                system += ("\n\nƯu tiên dùng các tài liệu tham khảo sau. Nếu tài liệu không đủ, "
-                           "hãy nói rõ phần nào là kiến thức ngoài tài liệu.\n\n" + ctx)
-                sources = sorted({s for _, s, _ in hits})
-
-        history.append({"role": "user", "content": q})
         try:
-            answer = ask(history[-10:], system=system, model=MODEL_MAIN, max_tokens=3000)
-        except Exception as e:
-            history.pop()
-            print(f"\n[Lỗi API] {e}\n")
-            continue
-        history.append({"role": "assistant", "content": answer})
+            # Gọi hàm xử lý câu hỏi
+            result = generate_answer(
+                question=question,
+                history=history,
+                kb=kb
+            )
 
-        print(f"\n[route: {r}]")
-        print("Bot:", answer)
-        if sources:
-            print("Nguồn:", ", ".join(sources))
-        print()
+            # Hiển thị kết quả
+            print(f"\n[route: {result['route']}]")
+            print("Bot:", result["answer"])
+
+            if result["sources"]:
+                print("Nguồn:", ", ".join(result["sources"]))
+
+            # Cập nhật lịch sử hội thoại
+            history.append({
+                "role": "user",
+                "content": question
+            })
+
+            history.append({
+                "role": "assistant",
+                "content": result["answer"]
+            })
+
+            print()
+
+        except Exception as e:
+            print(f"\n[Lỗi]: {e}\n")
 
 
 if __name__ == "__main__":
     main()
+
+
+

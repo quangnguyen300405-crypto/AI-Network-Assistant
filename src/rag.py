@@ -1,53 +1,169 @@
-import glob
-import os
+
+import json
+import re
+import time
+
 import numpy as np
 from sentence_transformers import SentenceTransformer
+from sqlalchemy import text
 
-DOCS_DIR = os.path.join(os.path.dirname(__file__), "..", "docs")
+from backend.database import engine
 
 
 class KnowledgeBase:
-    def __init__(self, folder=DOCS_DIR, chunk_size=700, overlap=100):
-        self.model = SentenceTransformer("intfloat/multilingual-e5-small")
-        self.chunks = []  # danh sách (tên_file, nội_dung)
+    def __init__(
+        self,
+        k=3,
+        min_score=0.60,
+        model_name="intfloat/multilingual-e5-small"
+    ):
+        self.k = k
+        self.min_score = min_score
 
-        paths = glob.glob(os.path.join(folder, "*.md")) + glob.glob(os.path.join(folder, "*.txt"))
-        for path in paths:
-            with open(path, encoding="utf-8") as f:
-                text = f.read()
-            for piece in self._split(text, chunk_size, overlap):
-                self.chunks.append((os.path.basename(path), piece))
+        print("Đang nạp embedding model...")
+        self.model = SentenceTransformer(model_name)
 
-        if not self.chunks:
-            raise RuntimeError(f"Không tìm thấy tài liệu trong {folder}")
+        # Chỉ tải dữ liệu từ TiDB một lần
+        self._load_embeddings()
 
-        texts = ["passage: " + c[1] for c in self.chunks]
-        self.vectors = self.model.encode(texts, normalize_embeddings=True)
+    def _load_embeddings(self):
+        sql = text("""
+            SELECT
+                c.id AS chunk_id,
+                c.content,
+                d.title AS source,
+                e.vector_data
+            FROM chunks c
+            JOIN documents d
+                ON c.document_id = d.id
+            JOIN embeddings e
+                ON c.id = e.chunk_id
+        """)
 
-    @staticmethod
-    def _split(text, size, overlap):
-        paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
-        chunks, current = [], ""
-        for p in paragraphs:
-            if current and len(current) + len(p) > size:
-                chunks.append(current)
-                current = current[-overlap:] + "\n" + p
-            else:
-                current = (current + "\n\n" + p).strip()
-        if current:
-            chunks.append(current)
-        return chunks
+        start = time.perf_counter()
 
-    def search(self, query, k=4, min_score=0.3):
-        q = self.model.encode(["query: " + query], normalize_embeddings=True)[0]
-        scores = self.vectors @ q  # cosine similarity (vector đã chuẩn hóa)
-        top = np.argsort(scores)[::-1][:k]
-        return [(float(scores[i]), *self.chunks[i]) for i in top if scores[i] >= min_score]
+        with engine.connect() as connection:
+            rows = connection.execute(sql).mappings().all()
+
+        records = []
+
+        for row in rows:
+            vector_data = row["vector_data"]
+
+            if isinstance(vector_data, str):
+                vector_data = json.loads(vector_data)
+
+            vector = np.asarray(
+                vector_data,
+                dtype=np.float32
+            )
+
+            if vector.ndim != 1:
+                continue
+
+            records.append({
+                "chunk_id": row["chunk_id"],
+                "source": row["source"],
+                "content": row["content"],
+                "vector": vector
+            })
+
+        if not records:
+            self.records = []
+            self.vectors = np.empty((0, 0), dtype=np.float32)
+            print("Không tìm thấy embeddings trong TiDB.")
+            return
+
+        # Chỉ giữ các vector có cùng số chiều
+        dimension = records[0]["vector"].shape[0]
+
+        records = [
+            r for r in records
+            if r["vector"].shape[0] == dimension
+        ]
+
+        self.records = records
+
+        # Gom tất cả vector thành một ma trận NumPy
+        self.vectors = np.stack(
+            [r["vector"] for r in records]
+        )
+
+        elapsed = time.perf_counter() - start
+
+        print(
+            f"Đã nạp {len(self.records)} embeddings "
+            f"trong {elapsed:.2f} giây."
+        )
+
+    def refresh(self):
+        """Gọi hàm này khi muốn tải lại dữ liệu mới từ TiDB."""
+        self._load_embeddings()
+
+    def search(self, query):
+        if not self.records:
+            return []
+
+        # Tạo vector câu hỏi
+        query_vector = self.model.encode(
+            ["query: " + query],
+            normalize_embeddings=True
+        )[0].astype(np.float32)
+
+        # So sánh toàn bộ vector cùng lúc
+        scores = self.vectors @ query_vector
+
+        # Lấy các vị trí có điểm cao nhất
+        top_indices = np.argsort(scores)[::-1]
+
+        results = []
+        seen_contents = set()
+
+        for index in top_indices:
+            score = float(scores[index])
+
+            if score < self.min_score:
+                break
+
+            record = self.records[index]
+
+            # Loại bỏ chunk trùng hoàn toàn
+            normalized = re.sub(
+                r"\s+",
+                " ",
+                record["content"].strip().lower()
+            )
+
+            if normalized in seen_contents:
+                continue
+
+            seen_contents.add(normalized)
+
+            results.append((
+                score,
+                record["source"],
+                record["content"]
+            ))
+
+            if len(results) >= self.k:
+                break
+
+        return results
 
 
 if __name__ == "__main__":
+    print("Đang khởi tạo hệ thống RAG...")
+
     kb = KnowledgeBase()
-    print(f"Đã lập chỉ mục {len(kb.chunks)} đoạn.\n")
-    query = "ping được 8.8.8.8 nhưng không vào được google.com"
-    for score, src, text in kb.search(query):
-        print(f"[{score:.2f}] {src}: {text[:120]}...\n")
+
+    query = "Ping được 8.8.8.8 nhưng không vào được Google"
+
+    print("\nCâu hỏi:", query)
+    print("\nCác tài liệu tìm được:\n")
+
+    hits = kb.search(query)
+
+    for score, source, content in hits:
+        print(f"[{score:.4f}] {source}")
+        print(content)
+        print("-" * 50)
