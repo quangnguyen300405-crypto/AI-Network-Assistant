@@ -14,7 +14,7 @@ class KnowledgeBase:
     def __init__(
         self,
         k=3,
-        min_score=0.60,
+        min_score=0.75,
         model_name="intfloat/multilingual-e5-small"
     ):
         self.k = k
@@ -139,11 +139,14 @@ class KnowledgeBase:
 
             seen_contents.add(normalized)
 
-            results.append((
-                score,
-                record["source"],
-                record["content"]
-            ))
+            results.append((score, record["source"], record["content"]))
+
+            print(
+                f"\n[RAG] Score: {score:.4f}"
+                f"\n[RAG] Chunk ID: {record['chunk_id']}"
+                f"\n[RAG] Source: {record['source']}"
+                f"\n[RAG] Content:\n{record['content']}\n"
+            )
 
             if len(results) >= self.k:
                 break

@@ -2,8 +2,15 @@ from .llm import ask, MODEL_MAIN
 from .router import route
 from .rag import KnowledgeBase
 
-BASE = ("Bạn là trợ lý AI hỗ trợ sinh viên học tập và xử lý sự cố mạng máy tính. "
-        "Trả lời bằng tiếng Việt, rõ ràng, có cấu trúc.")
+BASE = (
+    "Bạn là trợ lý AI hỗ trợ sinh viên học tập và xử lý sự cố mạng máy tính. "
+    "Trả lời bằng tiếng Việt, rõ ràng, có cấu trúc. "
+    "Chỉ được sử dụng thông tin từ tài liệu RAG được cung cấp. "
+    "Không sử dụng kiến thức bên ngoài tài liệu, không tự suy đoán "
+    "hoặc bổ sung thông tin chưa được xác nhận. "
+    "Nếu không có đủ dữ liệu, phải thông báo rằng cơ sở dữ liệu "
+    "chưa có thông tin phù hợp."
+)
 
 PROMPTS = {
     "theory": BASE + " Giải thích khái niệm dễ hiểu, có ví dụ thực tế, liên hệ mô hình OSI/TCP-IP nếu phù hợp.",
@@ -60,20 +67,36 @@ def generate_answer(question: str, history: list, kb):
     if route_name in USE_RAG:
         hits = kb.search(question)
 
-        if hits:
-            ctx = "\n\n".join(
-                f'<doc source="{source}">\n{content}\n</doc>'
-                for _, source, content in hits
-            )
+        # Không có dữ liệu phù hợp trong database
+        if not hits:
+            return {
+                "answer": (
+                    "Xin lỗi, hiện tại cơ sở dữ liệu của tôi "
+                    "chưa có thông tin phù hợp để trả lời câu hỏi này."
+                ),
+                "route": route_name,
+                "sources": []
+            }
 
-            system += (
-                "\n\nƯu tiên sử dụng các tài liệu tham khảo sau. "
-                "Nếu tài liệu không đủ thông tin, hãy nói rõ phần nào "
-                "là kiến thức ngoài tài liệu.\n\n"
-                + ctx
-            )
+        ctx = "\n\n".join(
+            f'<doc source="{source}">\n{content}\n</doc>'
+            for _, source, content in hits
+        )
 
-            sources = sorted({source for _, source, _ in hits})
+        system += (
+            "\n\nQUY TẮC BẮT BUỘC:\n"
+            "1. Chỉ sử dụng kiến thức và thông tin từ tài liệu được cung cấp.\n"
+            "2. Không sử dụng kiến thức bên ngoài tài liệu để bổ sung câu trả lời.\n"
+            "3. Được phép thực hiện phép tính, suy luận logic "
+            "và giải thích dựa trên thông tin có trong tài liệu.\n"
+            "4. Không tự tạo dữ kiện, công thức hoặc quy tắc chưa có trong tài liệu.\n"
+            "5. Nếu tài liệu không chứa thông tin cần thiết để trả lời, "
+            "hãy nói 'Dữ liệu hiện tại chưa có thông tin này.'\n"
+            "6. Chỉ khẳng định những nội dung được tài liệu hỗ trợ.\n\n"
+            + ctx
+        )
+
+        sources = sorted({source for _, source, _ in hits})
 
     # Giới hạn lịch sử để tránh gửi quá nhiều token
     messages = (
